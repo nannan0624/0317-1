@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微信消息朗读助手</title>
+    <!-- Tailwind CSS v3 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#07C160',
+                        secondary: '#E6F7EF',
+                        dark: '#333333',
+                        light: '#F8F8F8',
+                        accent: '#00A870',
+                        muted: '#888888'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        'card': '0 2px 8px rgba(0, 0, 0, 0.08)',
+                        'button': '0 2px 4px rgba(7, 193, 96, 0.2)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .glass-effect {
+                background: rgba(255, 255, 255, 0.8);
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+            }
+            
+            .scrollbar-hide::-webkit-scrollbar {
+                display: none;
+            }
+            
+            .scrollbar-hide {
+                -ms-overflow-style: none;
+                scrollbar-width: none;
+            }
+            
+            .message-card {
+                transition: all 0.3s ease;
+            }
+            
+            .message-card:hover {
+                transform: translateY(-2px);
+            }
+            
+            .message-card.active {
+                border-color: theme('colors.primary');
+                background-color: theme('colors.secondary');
+            }
+            
+            .volume-slider::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                appearance: none;
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: theme('colors.primary');
+                cursor: pointer;
+            }
+            
+            .volume-slider::-moz-range-thumb {
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: theme('colors.primary');
+                cursor: pointer;
+                border: none;
+            }
+            
+            .pulse-animation {
+                animation: pulse 2s infinite;
+            }
+            
+            @keyframes pulse {
+                0% {
+                    transform: scale(1);
+                }
+                50% {
+                    transform: scale(1.05);
+                }
+                100% {
+                    transform: scale(1);
+                }
+            }
+            
+            .wave-animation {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 3px;
+            }
+            
+            .wave-animation span {
+                display: block;
+                width: 3px;
+                height: 15px;
+                background-color: theme('colors.primary');
+                border-radius: 3px;
+                animation: wave 1.2s infinite ease-in-out;
+            }
+            
+            .wave-animation span:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+            
+            .wave-animation span:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+            
+            @keyframes wave {
+                0%, 100% {
+                    height: 5px;
+                }
+                50% {
+                    height: 15px;
+                }
+            }
+            
+            /* 消息内播放控制样式 */
+            .message-controls .play-message-btn,
+            .message-controls .prev-message-btn,
+            .message-controls .next-message-btn {
+                width: 28px;
+                height: 28px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.2s ease;
+            }
+            
+            .message-controls .play-message-btn:hover,
+            .message-controls .prev-message-btn:hover,
+            .message-controls .next-message-btn:hover {
+                background-color: theme('colors.secondary');
+                transform: scale(1.1);
+            }
+            
+            .message-controls .wave-animation span {
+                width: 2px;
+                height: 8px;
+                background-color: theme('colors.primary');
+                border-radius: 1px;
+            }
+            
+            .message-controls .wave-animation span:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+            
+            .message-controls .wave-animation span:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+        }
+    </style>
+</head>
+<body class="bg-light min-h-screen font-sans text-dark">
+    <div class="container mx-auto px-4 py-6 max-w-md">
+        <!-- 顶部标题栏 -->
+        <header class="flex items-center justify-between mb-6">
+            <div class="flex items-center">
+                <img src="https://p26-doubao-search-sign.byteimg.com/labis/dda03eb940e8b9e1c5d5f0772344b227~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=fmjn2M0T4k5A3cI9vNlCegc2L1A%3D" alt="微信图标" class="w-10 h-10 mr-3">
+                <h1 class="text-2xl font-bold text-primary">微信消息朗读助手</h1>
+            </div>
+            <button id="settingsBtn" class="p-2 rounded-full hover:bg-secondary transition-colors">
+                <img src="https://p3-doubao-search-sign.byteimg.com/labis/d5e8239dbf14d0f699191c3cae9b4478~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285197&x-signature=6dvK9YWA2v9PJoKxid8WEvWV%2B0g%3D" alt="设置" class="w-6 h-6">
+            </button>
+        </header>
+        
+        <!-- 消息列表区域 -->
+        <section class="mb-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold">消息列表</h2>
+                <div class="flex items-center">
+                    <span id="messageCount" class="bg-primary text-white text-xs px-2 py-1 rounded-full mr-2">10</span>
+                    <button id="refreshBtn" class="p-2 rounded-full hover:bg-secondary transition-colors">
+                        <i class="fa fa-refresh text-primary"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div id="messageList" class="space-y-3 max-h-[400px] overflow-y-auto scrollbar-hide">
+                <!-- 消息卡片将通过JavaScript动态生成 -->
+            </div>
+        </section>
+        
+        <!-- 播放控制面板 -->
+        <section class="glass-effect rounded-xl shadow-card p-4">
+            <div id="playerControls" class="mb-4">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center">
+                        <img id="currentAvatar" src="https://p11-doubao-search-sign.byteimg.com/labis/a9b0ec27e751f6cc2d0286acdb1e8e82~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=zHDlrxgNSW9wNqSjdEHVJ0zgmnI%3D" alt="头像" class="w-10 h-10 rounded-full mr-3">
+                        <div>
+                            <h3 id="currentSender" class="font-medium">张三</h3>
+                            <p id="currentTime" class="text-xs text-muted">10:30</p>
+                        </div>
+                    </div>
+                    <div id="playStatus" class="hidden">
+                        <div class="wave-animation">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+                
+                <p id="currentContent" class="bg-white rounded-lg p-3 mb-4 min-h-[60px] border border-gray-100">
+                    明天下午三点开会，请准时参加。
+                </p>
+                
+                <div class="flex items-center justify-center space-x-6 mb-4">
+                    <button id="prevBtn" class="w-12 h-12 rounded-full bg-white shadow-button flex items-center justify-center hover:bg-secondary transition-colors">
+                        <i class="fa fa-step-backward text-primary text-xl"></i>
+                    </button>
+                    <button id="playPauseBtn" class="w-16 h-16 rounded-full bg-primary shadow-button flex items-center justify-center hover:bg-accent transition-colors pulse-animation">
+                        <i class="fa fa-play text-white text-2xl"></i>
+                    </button>
+                    <button id="nextBtn" class="w-12 h-12 rounded-full bg-white shadow-button flex items-center justify-center hover:bg-secondary transition-colors">
+                        <i class="fa fa-step-forward text-primary text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-muted">语速</span>
+                        <input id="rateSlider" type="range" min="0.5" max="2" step="0.1" value="1" class="volume-slider w-[70%] h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        <span id="rateValue" class="text-sm font-medium">1.0x</span>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-muted">音量</span>
+                        <input id="volumeSlider" type="range" min="0" max="1" step="0.1" value="1" class="volume-slider w-[70%] h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        <span id="volumeValue" class="text-sm font-medium">100%</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="noMessageSelected" class="flex flex-col items-center justify-center py-8">
+                <img src="https://p3-doubao-search-sign.byteimg.com/labis/d3582d1beea8ca2eafd9a63b58aca06b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=fvwNk81ep45Ip6WV5vij6og44u8%3D" alt="未选择消息" class="w-24 h-24 mb-4 opacity-50">
+                <p class="text-muted text-center">请从上方选择一条消息进行朗读</p>
+            </div>
+        </section>
+    </div>
+    
+    <!-- 设置弹窗 -->
+    <div id="settingsModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 w-[90%] max-w-md">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-bold">设置</h3>
+                <button id="closeSettingsBtn" class="p-2 hover:bg-gray-100 rounded-full">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">语音选择</label>
+                    <select id="voiceSelect" class="w-full p-2 border border-gray-200 rounded-lg">
+                        <!-- 语音选项将通过JavaScript动态生成 -->
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">消息分类设置</label>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span>优先朗读重要消息</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="priorityToggle" class="sr-only peer" checked>
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span>自动朗读新消息</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="autoReadToggle" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">个性化设置</label>
+                    <button id="customVoiceBtn" class="w-full p-2 bg-secondary text-primary rounded-lg hover:bg-primary hover:text-white transition-colors">
+                        为联系人设置专属语音
+                    </button>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">主题设置</label>
+                    <div class="flex space-x-2">
+                        <button id="lightThemeBtn" class="flex-1 p-2 bg-light border border-gray-200 rounded-lg text-center">浅色</button>
+                        <button id="darkThemeBtn" class="flex-1 p-2 bg-dark text-white rounded-lg text-center">深色</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-6 flex justify-end">
+                <button id="saveSettingsBtn" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-accent transition-colors">
+                    保存设置
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 联系人语音设置弹窗 -->
+    <div id="contactVoiceModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 w-[90%] max-w-md">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-bold">联系人语音设置</h3>
+                <button id="closeContactVoiceBtn" class="p-2 hover:bg-gray-100 rounded-full">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">选择联系人</label>
+                    <select id="contactSelect" class="w-full p-2 border border-gray-200 rounded-lg">
+                        <!-- 联系人选项将通过JavaScript动态生成 -->
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">选择语音</label>
+                    <select id="contactVoiceSelect" class="w-full p-2 border border-gray-200 rounded-lg">
+                        <!-- 语音选项将通过JavaScript动态生成 -->
+                    </select>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <span>预览语音</span>
+                    <button id="previewVoiceBtn" class="p-2 bg-secondary text-primary rounded-lg hover:bg-primary hover:text-white transition-colors">
+                        <i class="fa fa-play mr-1"></i> 预览
+                    </button>
+                </div>
+            </div>
+            
+            <div class="mt-6 flex justify-end">
+                <button id="saveContactVoiceBtn" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-accent transition-colors">
+                    保存设置
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 音色录入弹窗 -->
+    <div id="recordVoiceModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 w-[90%] max-w-md">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-bold">录入个人音色</h3>
+                <button id="closeRecordVoiceBtn" class="p-2 hover:bg-gray-100 rounded-full">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div class="text-center">
+                    <p class="mb-4">请朗读以下文本，系统将记录您的音色特征</p>
+                    <div class="bg-secondary p-4 rounded-lg mb-4">
+                        <p id="recordText" class="text-center">今天天气真好，适合出门散步。</p>
+                    </div>
+                    
+                    <div id="recordingStatus" class="hidden mb-4">
+                        <div class="wave-animation mx-auto">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                        <p class="text-primary mt-2">正在录音...</p>
+                    </div>
+                    
+                    <div id="recordedAudio" class="hidden mb-4">
+                        <audio id="previewAudio" controls class="w-full">您的浏览器不支持音频元素。</audio>
+                    </div>
+                    
+                    <div class="flex justify-center space-x-4">
+                        <button id="startRecordBtn" class="px-6 py-3 bg-primary text-white rounded-lg hover:bg-accent transition-colors">
+                            <i class="fa fa-microphone mr-2"></i> 开始录音
+                        </button>
+                        <button id="stopRecordBtn" class="px-6 py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors hidden">
+                            <i class="fa fa-stop mr-2"></i> 停止录音
+                        </button>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">音色名称</label>
+                    <input type="text" id="voiceNameInput" class="w-full p-2 border border-gray-200 rounded-lg" placeholder="请输入音色名称">
+                </div>
+            </div>
+            
+            <div class="mt-6 flex justify-end">
+                <button id="saveRecordedVoiceBtn" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-accent transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed" disabled>
+                    保存音色
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 提示弹窗 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-dark text-white px-4 py-2 rounded-lg shadow-lg hidden">
+        <span id="toastMessage">操作成功</span>
+    </div>
+
+    <script>
+        // 添加错误处理和调试信息
+        console.log('微信消息朗读助手加载中...');
+        
+        // 检查浏览器兼容性
+        if (!('speechSynthesis' in window)) {
+            alert('您的浏览器不支持语音合成功能，请使用Chrome、Firefox或Edge等现代浏览器');
+        }
+        
+        if (!('MediaRecorder' in window)) {
+            alert('您的浏览器不支持录音功能，请使用Chrome、Firefox或Edge等现代浏览器');
+        }
+        
+        // 模拟微信消息数据
+        const mockMessages = [
+            {
+                id: 1,
+                sender: "张三",
+                avatar: "https://p11-doubao-search-sign.byteimg.com/labis/a9b0ec27e751f6cc2d0286acdb1e8e82~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=zHDlrxgNSW9wNqSjdEHVJ0zgmnI%3D",
+                content: "明天下午三点开会，请准时参加。",
+                timestamp: "10:30",
+                type: "personal",
+                importance: "high",
+                unread: true
+            },
+            {
+                id: 2,
+                sender: "李四",
+                avatar: "https://p11-doubao-search-sign.byteimg.com/labis/d7fc2f4470fc43309a4a8ecbe178c751~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=K%2BDz5%2FX%2Bo9QiWFYlQclaF%2F%2FoS24%3D",
+                content: "项目进度如何了？客户在催了。",
+                timestamp: "09:45",
+                type: "personal",
+                importance: "high",
+                unread: true
+            },
+            {
+                id: 3,
+                sender: "工作群",
+                avatar: "https://p3-doubao-search-sign.byteimg.com/labis/531ef93c75ec3dcbc9e0c0ac82035840~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=uwzPSqG7Q3WLrpi%2B66%2FQ931ckv8%3D",
+                content: "王五: 今天的会议记录已上传，请查收。",
+                timestamp: "09:30",
+                type: "group",
+                importance: "medium",
+                unread: true
+            },
+            {
+                id: 4,
+                sender: "微信团队",
+                avatar: "https://p26-doubao-search-sign.byteimg.com/labis/dda03eb940e8b9e1c5d5f0772344b227~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=fmjn2M0T4k5A3cI9vNlCegc2L1A%3D",
+                content: "您的微信账号已完成安全验证。",
+                timestamp: "昨天",
+                type: "system",
+                importance: "low",
+                unread: false
+            },
+            {
+                id: 5,
+                sender: "赵六",
+                avatar: "https://p3-doubao-search-sign.byteimg.com/labis/image/9cfb242f68645378f15d2efdf280056b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=mlnHjX3UEVCGlSV%2FIB%2FTkWRscVU%3D",
+                content: "周末有安排吗？一起打球。",
+                timestamp: "昨天",
+                type: "personal",
+                importance: "medium",
+                unread: false
+            },
+            {
+                id: 6,
+                sender: "家庭群",
+                avatar: "https://p11-doubao-search-sign.byteimg.com/labis/6f0e87a2f4fdb421e80e030c3ef00d8b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=dIgs9QTW%2FgGofv5bSRs5B%2FPxFwQ%3D",
+                content: "妈妈: 记得回家吃饭。",
+                timestamp: "昨天",
+                type: "group",
+                importance: "high",
+                unread: false
+            },
+            {
+                id: 7,
+                sender: "小明",
+                avatar: "https://p3-doubao-search-sign.byteimg.com/labis/image/cb164023ce42d00e33cf2a3e5f070efc~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=wqQoWYKcgFX7DF9cjxRc8ejPYPA%3D",
+                content: "老师，作业什么时候交？",
+                timestamp: "前天",
+                type: "personal",
+                importance: "medium",
+                unread: false
+            },
+            {
+                id: 8,
+                sender: "朋友圈",
+                avatar: "https://p3-doubao-search-sign.byteimg.com/tos-cn-i-be4g95zd3a/983955962345947154~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=9%2FTDd3tPID3zscdC2UTFTvJ%2Ftx4%3D",
+                content: "李四、王五等5人给你点赞。",
+                timestamp: "前天",
+                type: "notification",
+                importance: "low",
+                unread: false
+            },
+            {
+                id: 9,
+                sender: "订阅号",
+                avatar: "https://p26-doubao-search-sign.byteimg.com/labis/87f1fafcf3824c2108a11f4f857d89f8~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=2PF07ShvpbBEEZNY3H7YGJG8cF8%3D",
+                content: "【每日科技】人工智能新突破...",
+                timestamp: "前天",
+                type: "subscription",
+                importance: "low",
+                unread: false
+            },
+            {
+                id: 10,
+                sender: "小红",
+                avatar: "https://p3-doubao-search-sign.byteimg.com/labis/image/9cfb242f68645378f15d2efdf280056b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=mlnHjX3UEVCGlSV%2FIB%2FTkWRscVU%3D",
+                content: "谢谢你的帮助！",
+                timestamp: "3天前",
+                type: "personal",
+                importance: "medium",
+                unread: false
+            }
+        ];
+        
+        // 联系人列表（用于个性化语音设置）
+        const contacts = [
+            { id: 1, name: "张三", avatar: "https://p11-doubao-search-sign.byteimg.com/labis/a9b0ec27e751f6cc2d0286acdb1e8e82~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=zHDlrxgNSW9wNqSjdEHVJ0zgmnI%3D" },
+            { id: 2, name: "李四", avatar: "https://p11-doubao-search-sign.byteimg.com/labis/d7fc2f4470fc43309a4a8ecbe178c751~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=K%2BDz5%2FX%2Bo9QiWFYlQclaF%2F%2FoS24%3D" },
+            { id: 3, name: "王五", avatar: "https://p3-doubao-search-sign.byteimg.com/labis/image/cb164023ce42d00e33cf2a3e5f070efc~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=wqQoWYKcgFX7DF9cjxRc8ejPYPA%3D" },
+            { id: 4, name: "赵六", avatar: "https://p3-doubao-search-sign.byteimg.com/labis/image/9cfb242f68645378f15d2efdf280056b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=mlnHjX3UEVCGlSV%2FIB%2FTkWRscVU%3D" },
+            { id: 5, name: "工作群", avatar: "https://p3-doubao-search-sign.byteimg.com/labis/531ef93c75ec3dcbc9e0c0ac82035840~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=uwzPSqG7Q3WLrpi%2B66%2FQ931ckv8%3D" },
+            { id: 6, name: "家庭群", avatar: "https://p11-doubao-search-sign.byteimg.com/labis/6f0e87a2f4fdb421e80e030c3ef00d8b~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1789285183&x-signature=dIgs9QTW%2FgGofv5bSRs5B%2FPxFwQ%3D" }
+        ];
+        
+        // 应用状态
+        let appState = {
+            messages: [...mockMessages],
+            currentMessageIndex: 0,
+            isPlaying: false,
+            isRecording: false,
+            mediaRecorder: null,
+            audioChunks: [],
+            recordedAudio: null,
+            speechSynthesis: window.speechSynthesis,
+            currentUtterance: null,
+            settings: {
+                voice: null,
+                rate: 1,
+                volume: 1,
+                priorityRead: true,
+                autoRead: false,
+                theme: 'light',
+                contactVoices: {},
+                dialect: 'default',
+                customVoices: {}
+            }
+        };
+        
+        // DOM元素
+        const messageListEl = document.getElementById('messageList');
+        const messageCountEl = document.getElementById('messageCount');
+        const playerControlsEl = document.getElementById('playerControls');
+        const noMessageSelectedEl = document.getElementById('noMessageSelected');
+        const currentAvatarEl = document.getElementById('currentAvatar');
+        const currentSenderEl = document.getElementById('currentSender');
+        const currentTimeEl = document.getElementById('currentTime');
+        const currentContentEl = document.getElementById('currentContent');
+        const playPauseBtnEl = document.getElementById('playPauseBtn');
+        const prevBtnEl = document.getElementById('prevBtn');
+        const nextBtnEl = document.getElementById('nextBtn');
+        const rateSliderEl = document.getElementById('rateSlider');
+        const rateValueEl = document.getElementById('rateValue');
+        const volumeSliderEl = document.getElementById('volumeSlider');
+        const volumeValueEl = document.getElementById('volumeValue');
+        const playStatusEl = document.getElementById('playStatus');
+        const settingsBtnEl = document.getElementById('settingsBtn');
+        const settingsModalEl = document.getElementById('settingsModal');
+        const closeSettingsBtnEl = document.getElementById('closeSettingsBtn');
+        const voiceSelectEl = document.getElementById('voiceSelect');
+        const priorityToggleEl = document.getElementById('priorityToggle');
+        const autoReadToggleEl = document.getElementById('autoReadToggle');
+        const customVoiceBtnEl = document.getElementById('customVoiceBtn');
+        const saveSettingsBtnEl = document.getElementById('saveSettingsBtn');
+        const contactVoiceModalEl = document.getElementById('contactVoiceModal');
+        const closeContactVoiceBtnEl = document.getElementById('closeContactVoiceBtn');
+        const contactSelectEl = document.getElementById('contactSelect');
+        const contactVoiceSelectEl = document.getElementById('contactVoiceSelect');
+        const previewVoiceBtnEl = document.getElementById('previewVoiceBtn');
+        const saveContactVoiceBtnEl = document.getElementById('saveContactVoiceBtn');
+        const toastEl = document.getElementById('toast');
+        const toastMessageEl = document.getElementById('toastMessage');
+        const refreshBtnEl = document.getElementById('refreshBtn');
+        const lightThemeBtnEl = document.getElementById('lightThemeBtn');
+        const darkThemeBtnEl = document.getElementById('darkThemeBtn');
+        const recordVoiceBtnEl = document.getElementById('recordVoiceBtn');
+        const recordVoiceModalEl = document.getElementById('recordVoiceModal');
+        const closeRecordVoiceBtnEl = document.getElementById('closeRecordVoiceBtn');
+        const startRecordBtnEl = document.getElementById('startRecordBtn');
+        const stopRecordBtnEl = document.getElementById('stopRecordBtn');
+        const recordingStatusEl = document.getElementById('recordingStatus');
+        const recordedAudioEl = document.getElementById('recordedAudio');
+        const previewAudioEl = document.getElementById('previewAudio');
+        const voiceNameInputEl = document.getElementById('voiceNameInput');
+        const saveRecordedVoiceBtnEl = document.getElementById('saveRecordedVoiceBtn');
+        const dialectSelectEl = document.getElementById('dialectSelect');
+        
+        // 初始化应用
+        function initApp() {
+            console.log('初始化应用...');
+            
+            // 加载设置
+            loadSettings();
+            console.log('设置加载完成:', appState.settings);
+            
+            // 渲染消息列表
+            renderMessageList();
+            console.log('消息列表渲染完成');
+            
+            // 更新未读消息计数
+            updateUnreadCount();
+            
+            // 初始化语音列表
+            // 等待语音列表加载完成
+            if (appState.speechSynthesis.onvoiceschanged !== undefined) {
+                appState.speechSynthesis.onvoiceschanged = function() {
+                    initVoiceList();
+                    console.log('语音列表初始化完成');
+                };
+            } else {
+                // 如果浏览器不支持onvoiceschanged事件，则延迟初始化
+                setTimeout(initVoiceList, 1000);
+                console.log('使用延迟初始化语音列表');
+            }
+            
+            // 初始化联系人列表
+            initContactList();
+            console.log('联系人列表初始化完成');
+            
+            // 设置事件监听器
+            setupEventListeners();
+            console.log('事件监听器设置完成');
+            
+            // 应用主题
+            applyTheme(appState.settings.theme);
+            console.log('主题应用完成');
+            
+            console.log('应用初始化完成');
+        }
+        
+        // 渲染消息列表
+        function renderMessageList() {
+            messageListEl.innerHTML = '';
+            
+            // 根据设置排序消息
+            let sortedMessages = [...appState.messages];
+            if (appState.settings.priorityRead) {
+                sortedMessages.sort((a, b) => {
+                    // 首先按未读状态排序
+                    if (a.unread && !b.unread) return -1;
+                    if (!a.unread && b.unread) return 1;
+                    
+                    // 然后按重要性排序
+                    const importanceScore = { high: 3, medium: 2, low: 1 };
+                    if (importanceScore[a.importance] !== importanceScore[b.importance]) {
+                        return importanceScore[b.importance] - importanceScore[a.importance];
+                    }
+                    
+                    // 最后按时间排序（假设时间字符串可以直接比较）
+                    return b.timestamp.localeCompare(a.timestamp);
+                });
+            } else {
+                // 仅按时间排序
+                sortedMessages.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+            }
+            
+            sortedMessages.forEach((message, index) => {
+                const messageCard = document.createElement('div');
+                messageCard.className = `message-card bg-white rounded-lg p-3 shadow-sm border-l-4 ${message.unread ? 'border-primary' : 'border-transparent'} cursor-pointer`;
+                messageCard.dataset.messageId = message.id;
+                messageCard.dataset.index = index;
+                
+                // 根据消息类型设置不同的样式
+                let typeIcon = '';
+                let typeClass = '';
+                
+                switch (message.type) {
+                    case 'group':
+                        typeIcon = '<i class="fa fa-users text-muted ml-1"></i>';
+                        typeClass = 'text-muted';
+                        break;
+                    case 'system':
+                        typeIcon = '<i class="fa fa-bell text-muted ml-1"></i>';
+                        typeClass = 'text-muted';
+                        break;
+                    case 'notification':
+                        typeIcon = '<i class="fa fa-bell text-muted ml-1"></i>';
+                        typeClass = 'text-muted';
+                        break;
+                    case 'subscription':
+                        typeIcon = '<i class="fa fa-rss text-muted ml-1"></i>';
+                        typeClass = 'text-muted';
+                        break;
+                    default:
+                        typeIcon = '';
+                        typeClass = '';
+                }
+                
+                // 根据重要性设置不同的样式
+                let importanceIcon = '';
+                if (message.importance === 'high') {
+                    importanceIcon = '<i class="fa fa-exclamation-circle text-red-500 ml-1"></i>';
+                } else if (message.importance === 'medium') {
+                    importanceIcon = '<i class="fa fa-circle text-yellow-500 ml-1"></i>';
+                }
+                
+                // 检查是否为语音消息（这里简单判断，实际应用中可能需要更复杂的逻辑）
+                const isVoiceMessage = message.content.includes('[语音]') || message.content.includes('语音消息');
+                
+                messageCard.innerHTML = `
+                    <div class="flex items-start">
+                        <img src="${message.avatar}" alt="${message.sender}" class="w-10 h-10 rounded-full mr-3">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between">
+                                <h3 class="font-medium ${typeClass}">${message.sender}${typeIcon}${importanceIcon}</h3>
+                                <span class="text-xs text-muted">${message.timestamp}</span>
+                            </div>
+                            <p class="text-sm mt-1 line-clamp-2">${message.content}</p>
+                            
+                            ${!isVoiceMessage ? `
+                            <div class="flex items-center justify-between mt-2 message-controls hidden">
+                                <div class="flex items-center space-x-2">
+                                    <button class="play-message-btn p-1.5 rounded-full hover:bg-secondary transition-colors" 
+                                            data-message-id="${message.id}" 
+                                            data-index="${index}">
+                                        <i class="fa fa-play text-primary"></i>
+                                    </button>
+                                    <button class="prev-message-btn p-1.5 rounded-full hover:bg-secondary transition-colors" 
+                                            data-message-id="${message.id}" 
+                                            data-index="${index}">
+                                        <i class="fa fa-step-backward text-primary"></i>
+                                    </button>
+                                    <button class="next-message-btn p-1.5 rounded-full hover:bg-secondary transition-colors" 
+                                            data-message-id="${message.id}" 
+                                            data-index="${index}">
+                                        <i class="fa fa-step-forward text-primary"></i>
+                                    </button>
+                                </div>
+                                <div class="message-play-status hidden text-primary text-xs">
+                                    <div class="wave-animation inline-flex items-center">
+                                        <span></span>
+                                        <span></span>
+                                        <span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                        ${message.unread ? '<span class="w-2 h-2 bg-primary rounded-full ml-2"></span>' : ''}
+                    </div>
+                `;
+                
+                messageListEl.appendChild(messageCard);
+                
+                // 添加点击事件
+                messageCard.addEventListener('click', () => {
+                    selectMessage(index);
+                });
+                
+                // 添加鼠标悬停事件，显示/隐藏播放控制
+                messageCard.addEventListener('mouseenter', () => {
+                    const controls = messageCard.querySelector('.message-controls');
+                    if (controls) {
+                        controls.classList.remove('hidden');
+                    }
+                });
+                
+                messageCard.addEventListener('mouseleave', () => {
+                    const controls = messageCard.querySelector('.message-controls');
+                    const playStatus = messageCard.querySelector('.message-play-status');
+                    
+                    // 只有在不播放时才隐藏控制按钮
+                    if (controls && (!playStatus || playStatus.classList.contains('hidden'))) {
+                        controls.classList.add('hidden');
+                    }
+                });
+                
+                // 如果不是语音消息，添加播放控制按钮事件
+                if (!isVoiceMessage) {
+                    // 播放按钮
+                    const playBtn = messageCard.querySelector('.play-message-btn');
+                    if (playBtn) {
+                        playBtn.addEventListener('click', (e) => {
+                            e.stopPropagation(); // 阻止事件冒泡
+                            selectMessage(index);
+                            playMessage();
+                        });
+                    }
+                    
+                    // 上一条按钮
+                    const prevBtn = messageCard.querySelector('.prev-message-btn');
+                    if (prevBtn) {
+                        prevBtn.addEventListener('click', (e) => {
+                            e.stopPropagation(); // 阻止事件冒泡
+                            selectMessage(index);
+                            playPreviousMessage();
+                        });
+                    }
+                    
+                    // 下一条按钮
+                    const nextBtn = messageCard.querySelector('.next-message-btn');
+                    if (nextBtn) {
+                        nextBtn.addEventListener('click', (e) => {
+                            e.stopPropagation(); // 阻止事件冒泡
+                            selectMessage(index);
+                            playNextMessage();
+                        });
+                    }
+                }
+            });
+        }
+        
+        // 选择消息
+        function selectMessage(index) {
+            // 更新当前消息索引
+            appState.currentMessageIndex = index;
+            
+            // 更新消息列表UI
+            document.querySelectorAll('.message-card').forEach(card => {
+                card.classList.remove('active');
+            });
+            document.querySelector(`.message-card[data-index="${index}"]`).classList.add('active');
+            
+            // 获取当前消息
+            const message = appState.messages[index];
+            
+            // 更新播放控制面板
+            currentAvatarEl.src = message.avatar;
+            currentSenderEl.textContent = message.sender;
+            currentTimeEl.textContent = message.timestamp;
+            currentContentEl.textContent = message.content;
+            
+            // 显示播放控制面板，隐藏提示
+            playerControlsEl.classList.remove('hidden');
+            noMessageSelectedEl.classList.add('hidden');
+            
+            // 标记消息为已读
+            if (message.unread) {
+                message.unread = false;
+                renderMessageList();
+                updateUnreadCount();
+            }
+            
+            // 如果设置了自动朗读，自动开始朗读
+            if (appState.settings.autoRead) {
+                playMessage();
+            }
+        }
+        
+        // 播放当前消息
+        function playMessage() {
+            console.log('开始播放消息...');
+            
+            // 如果正在播放，先停止
+            if (appState.isPlaying) {
+                console.log('当前正在播放，停止播放');
+                stopMessage();
+                return;
+            }
+            
+            // 检查浏览器支持
+            if (!('speechSynthesis' in window)) {
+                console.error('浏览器不支持语音合成功能');
+                showToast('您的浏览器不支持语音合成功能');
+                return;
+            }
+            
+            try {
+                // 获取当前消息
+                const message = appState.messages[appState.currentMessageIndex];
+                console.log('获取当前消息:', message.sender);
+                
+                // 准备消息内容
+                let messageContent = `${message.sender}发来消息：${message.content}`;
+                console.log('原始消息内容:', messageContent);
+                
+                // 应用方言转换
+                if (appState.settings.dialect !== 'default') {
+                    messageContent = applyDialect(messageContent, appState.settings.dialect);
+                    console.log('应用方言后消息内容:', messageContent);
+                }
+                
+                // 检查是否使用自定义音色
+                const contactVoice = appState.settings.contactVoices[message.sender];
+                const isCustomVoice = contactVoice && contactVoice.startsWith('custom:');
+                const defaultVoice = appState.settings.voice;
+                const isDefaultCustomVoice = defaultVoice && defaultVoice.startsWith('custom:');
+                
+                console.log('检查语音设置 - 联系人语音:', contactVoice, ', 默认语音:', defaultVoice);
+                
+                if (isCustomVoice || isDefaultCustomVoice) {
+                    // 使用自定义录制的音色
+                    const voiceName = isCustomVoice 
+                        ? contactVoice.substring(7) // 移除 'custom:' 前缀
+                        : defaultVoice.substring(7); // 移除 'custom:' 前缀
+                    
+                    const customVoiceUrl = appState.settings.customVoices[voiceName];
+                    
+                    if (customVoiceUrl) {
+                        console.log('使用自定义音色:', voiceName);
+                        
+                        try {
+                            // 播放自定义录制的音频
+                            const audio = new Audio(customVoiceUrl);
+                            audio.volume = appState.settings.volume;
+                            
+                            audio.onended = () => {
+                                console.log('自定义音色播放完成，切换到系统语音');
+                                // 播放完成后，使用系统语音播放消息
+                                playWithSystemVoice(messageContent);
+                            };
+                            
+                            audio.onerror = (error) => {
+                                console.error('播放自定义音色出错:', error);
+                                // 播放失败时回退到系统语音
+                                playWithSystemVoice(messageContent);
+                            };
+                            
+                            audio.play().then(() => {
+                                console.log('自定义音色开始播放');
+                                appState.isPlaying = true;
+                                updatePlayPauseButton();
+                                playStatusEl.classList.remove('hidden');
+                            }).catch(error => {
+                                console.error('播放自定义音色失败:', error);
+                                // 播放失败时回退到系统语音
+                                playWithSystemVoice(messageContent);
+                            });
+                            
+                            return;
+                        } catch (error) {
+                            console.error('使用自定义音色时发生错误:', error);
+                            // 发生错误时回退到系统语音
+                            playWithSystemVoice(messageContent);
+                            return;
+                        }
+                    } else {
+                        console.warn('未找到自定义音色文件:', voiceName);
+                    }
+                }
+                
+                // 使用系统语音
+                playWithSystemVoice(messageContent);
+            } catch (error) {
+                console.error('播放消息时发生错误:', error);
+                showToast('播放消息失败: ' + error.message);
+                appState.isPlaying = false;
+                updatePlayPauseButton();
+                playStatusEl.classList.add('hidden');
+            }
+        }
+        
+        // 使用系统语音播放消息
+        function playWithSystemVoice(text) {
+            console.log('使用系统语音播放消息:', text);
+            
+            try {
+                // 创建语音实例
+                const utterance = new SpeechSynthesisUtterance();
+                
+                // 设置语音内容
+                utterance.text = text;
+                
+                // 设置语音参数
+                utterance.rate = appState.settings.rate;
+                utterance.volume = appState.settings.volume;
+                console.log('语音参数 - 语速:', utterance.rate, ', 音量:', utterance.volume);
+                
+                // 获取可用语音列表
+                const voices = appState.speechSynthesis.getVoices();
+                console.log('可用语音数量:', voices.length);
+                
+                // 设置语音
+                const contactVoice = appState.settings.contactVoices[appState.messages[appState.currentMessageIndex].sender];
+                const isContactSystemVoice = contactVoice && !contactVoice.startsWith('custom:');
+                const defaultVoice = appState.settings.voice;
+                const isDefaultSystemVoice = defaultVoice && !defaultVoice.startsWith('custom:');
+                
+                console.log('系统语音设置 - 联系人语音:', contactVoice, ', 默认语音:', defaultVoice);
+                
+                let selectedVoice = null;
+                
+                if (isContactSystemVoice) {
+                    // 如果为该联系人设置了专属系统语音
+                    selectedVoice = voices.find(v => v.name === contactVoice);
+                    if (selectedVoice) {
+                        console.log('使用联系人专属语音:', selectedVoice.name);
+                        utterance.voice = selectedVoice;
+                    } else {
+                        console.warn('未找到联系人专属语音:', contactVoice);
+                    }
+                } else if (isDefaultSystemVoice) {
+                    // 如果设置了默认系统语音
+                    selectedVoice = voices.find(v => v.name === defaultVoice);
+                    if (selectedVoice) {
+                        console.log('使用默认系统语音:', selectedVoice.name);
+                        utterance.voice = selectedVoice;
+                    } else {
+                        console.warn('未找到默认系统语音:', defaultVoice);
+                    }
+                }
+                
+                // 如果没有找到指定的语音，尝试使用中文语音
+                if (!selectedVoice) {
+                    const chineseVoice = voices.find(v => v.lang.includes('zh'));
+                    if (chineseVoice) {
+                        console.log('使用中文语音:', chineseVoice.name);
+                        utterance.voice = chineseVoice;
+                    } else {
+                        console.log('使用系统默认语音');
+                    }
+                }
+                
+                // 设置事件处理程序
+                utterance.onstart = () => {
+                    console.log('语音合成开始');
+                };
+                
+                utterance.onend = () => {
+                    console.log('语音合成结束');
+                    appState.isPlaying = false;
+                    updatePlayPauseButton();
+                    playStatusEl.classList.add('hidden');
+                };
+                
+                utterance.onerror = (event) => {
+                    console.error('语音合成错误:', event.error);
+                    showToast('语音合成失败: ' + event.error);
+                    appState.isPlaying = false;
+                    updatePlayPauseButton();
+                    playStatusEl.classList.add('hidden');
+                };
+                
+                utterance.onpause = () => {
+                    console.log('语音合成暂停');
+                };
+                
+                utterance.onresume = () => {
+                    console.log('语音合成恢复');
+                };
+                
+                // 保存当前语音实例
+                appState.currentUtterance = utterance;
+                
+                // 停止所有正在播放的语音
+                appState.speechSynthesis.cancel();
+                
+                // 开始播放
+                try {
+                    appState.speechSynthesis.speak(utterance);
+                    appState.isPlaying = true;
+                    console.log('语音合成开始播放');
+                    
+                    // 更新播放/暂停按钮
+                    updatePlayPauseButton();
+                    
+                    // 显示播放状态动画
+                    playStatusEl.classList.remove('hidden');
+                } catch (error) {
+                    console.error('开始语音合成失败:', error);
+                    showToast('开始语音合成失败');
+                    appState.isPlaying = false;
+                    updatePlayPauseButton();
+                    playStatusEl.classList.add('hidden');
+                }
+            } catch (error) {
+                console.error('使用系统语音播放时发生错误:', error);
+                showToast('播放失败: ' + error.message);
+                appState.isPlaying = false;
+                updatePlayPauseButton();
+                playStatusEl.classList.add('hidden');
+            }
+        }
+        
+        // 停止播放
+        function stopMessage() {
+            if (appState.currentUtterance) {
+                appState.speechSynthesis.cancel();
+                appState.isPlaying = false;
+                updatePlayPauseButton();
+                playStatusEl.classList.add('hidden');
+            }
+        }
+        
+        // 更新播放/暂停按钮
+        function updatePlayPauseButton() {
+            if (appState.isPlaying) {
+                playPauseBtnEl.innerHTML = '<i class="fa fa-pause text-white text-2xl"></i>';
+                playPauseBtnEl.classList.remove('pulse-animation');
+                
+                // 更新当前选中消息的播放状态
+                updateMessagePlayStatus(true);
+            } else {
+                playPauseBtnEl.innerHTML = '<i class="fa fa-play text-white text-2xl"></i>';
+                playPauseBtnEl.classList.add('pulse-animation');
+                
+                // 更新当前选中消息的播放状态
+                updateMessagePlayStatus(false);
+            }
+        }
+        
+        // 更新消息的播放状态显示
+        function updateMessagePlayStatus(isPlaying) {
+            // 先隐藏所有消息的播放状态
+            document.querySelectorAll('.message-play-status').forEach(status => {
+                status.classList.add('hidden');
+            });
+            
+            document.querySelectorAll('.message-controls .play-message-btn i').forEach(icon => {
+                icon.classList.remove('fa-pause');
+                icon.classList.add('fa-play');
+            });
+            
+            // 如果有选中的消息，更新其播放状态
+            if (appState.currentMessageIndex !== -1) {
+                const messageCards = document.querySelectorAll('.message-card');
+                if (messageCards[appState.currentMessageIndex]) {
+                    const playStatus = messageCards[appState.currentMessageIndex].querySelector('.message-play-status');
+                    const playBtnIcon = messageCards[appState.currentMessageIndex].querySelector('.message-controls .play-message-btn i');
+                    
+                    if (isPlaying) {
+                        if (playStatus) playStatus.classList.remove('hidden');
+                        if (playBtnIcon) {
+                            playBtnIcon.classList.remove('fa-play');
+                            playBtnIcon.classList.add('fa-pause');
+                        }
+                    } else {
+                        if (playStatus) playStatus.classList.add('hidden');
+                        if (playBtnIcon) {
+                            playBtnIcon.classList.remove('fa-pause');
+                            playBtnIcon.classList.add('fa-play');
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 播放上一条消息
+        function playPreviousMessage() {
+            // 停止当前播放
+            stopMessage();
+            
+            // 计算上一条消息索引
+            let prevIndex = appState.currentMessageIndex - 1;
+            if (prevIndex < 0) {
+                prevIndex = appState.messages.length - 1;
+            }
+            
+            // 选择上一条消息
+            selectMessage(prevIndex);
+            
+            // 开始播放
+            playMessage();
+        }
+        
+        // 播放下一条消息
+        function playNextMessage() {
+            // 停止当前播放
+            stopMessage();
+            
+            // 计算下一条消息索引
+            let nextIndex = appState.currentMessageIndex + 1;
+            if (nextIndex >= appState.messages.length) {
+                nextIndex = 0;
+            }
+            
+            // 选择下一条消息
+            selectMessage(nextIndex);
+            
+            // 开始播放
+            playMessage();
+        }
+        
+        // 更新未读消息计数
+        function updateUnreadCount() {
+            const unreadCount = appState.messages.filter(message => message.unread).length;
+            messageCountEl.textContent = unreadCount;
+        }
+        
+        // 初始化语音列表
+        function initVoiceList() {
+            // 使用更新函数，包含自定义音色
+            updateVoiceSelectWithCustomVoices();
+            
+            // 设置方言选择
+            if (appState.settings.dialect) {
+                dialectSelectEl.value = appState.settings.dialect;
+            }
+        }
+        
+        // 初始化联系人列表
+        function initContactList() {
+            // 清空选择框
+            contactSelectEl.innerHTML = '';
+            
+            // 添加联系人选项
+            contacts.forEach(contact => {
+                const option = document.createElement('option');
+                option.value = contact.name;
+                option.textContent = contact.name;
+                contactSelectEl.appendChild(option);
+            });
+        }
+        
+        // 显示提示
+        function showToast(message, duration = 2000) {
+            toastMessageEl.textContent = message;
+            toastEl.classList.remove('hidden');
+            
+            setTimeout(() => {
+                toastEl.classList.add('hidden');
+            }, duration);
+        }
+        
+        // 保存设置
+        function saveSettings() {
+            // 获取设置值
+            appState.settings.voice = voiceSelectEl.value;
+            appState.settings.rate = parseFloat(rateSliderEl.value);
+            appState.settings.volume = parseFloat(volumeSliderEl.value);
+            appState.settings.priorityRead = priorityToggleEl.checked;
+            appState.settings.autoRead = autoReadToggleEl.checked;
+            appState.settings.dialect = dialectSelectEl.value;
+            
+            // 保存到本地存储
+            localStorage.setItem('wechatReaderSettings', JSON.stringify(appState.settings));
+            
+            // 重新渲染消息列表（可能需要重新排序）
+            renderMessageList();
+            
+            // 显示保存成功提示
+            showToast('设置已保存');
+            
+            // 关闭设置弹窗
+            settingsModalEl.classList.add('hidden');
+        }
+        
+        // 加载设置
+        function loadSettings() {
+            const savedSettings = localStorage.getItem('wechatReaderSettings');
+            if (savedSettings) {
+                appState.settings = { ...appState.settings, ...JSON.parse(savedSettings) };
+                
+                // 更新UI
+                rateSliderEl.value = appState.settings.rate;
+                rateValueEl.textContent = `${appState.settings.rate.toFixed(1)}x`;
+                
+                volumeSliderEl.value = appState.settings.volume;
+                volumeValueEl.textContent = `${Math.round(appState.settings.volume * 100)}%`;
+                
+                priorityToggleEl.checked = appState.settings.priorityRead;
+                autoReadToggleEl.checked = appState.settings.autoRead;
+            }
+        }
+        
+        // 应用主题
+        function applyTheme(theme) {
+            appState.settings.theme = theme;
+            
+            if (theme === 'dark') {
+                document.body.classList.add('bg-dark', 'text-white');
+                document.body.classList.remove('bg-light', 'text-dark');
+                
+                // 更新其他元素的样式
+                document.querySelectorAll('.bg-white').forEach(el => {
+                    el.classList.remove('bg-white');
+                    el.classList.add('bg-gray-800');
+                });
+                
+                document.querySelectorAll('.text-muted').forEach(el => {
+                    el.classList.remove('text-muted');
+                    el.classList.add('text-gray-400');
+                });
+                
+                document.querySelectorAll('.border-gray-100, .border-gray-200').forEach(el => {
+                    el.classList.remove('border-gray-100', 'border-gray-200');
+                    el.classList.add('border-gray-700');
+                });
+                
+                document.querySelectorAll('.shadow-card').forEach(el => {
+                    el.classList.remove('shadow-card');
+                    el.classList.add('shadow-gray-800');
+                });
+                
+                lightThemeBtnEl.classList.remove('bg-light');
+                lightThemeBtnEl.classList.add('bg-gray-700', 'text-white');
+                
+                darkThemeBtnEl.classList.remove('bg-dark', 'text-white');
+                darkThemeBtnEl.classList.add('bg-primary', 'text-white');
+            } else {
+                document.body.classList.add('bg-light', 'text-dark');
+                document.body.classList.remove('bg-dark', 'text-white');
+                
+                // 更新其他元素的样式
+                document.querySelectorAll('.bg-gray-800').forEach(el => {
+                    el.classList.remove('bg-gray-800');
+                    el.classList.add('bg-white');
+                });
+                
+                document.querySelectorAll('.text-gray-400').forEach(el => {
+                    el.classList.remove('text-gray-400');
+                    el.classList.add('text-muted');
+                });
+                
+                document.querySelectorAll('.border-gray-700').forEach(el => {
+                    el.classList.remove('border-gray-700');
+                    el.classList.add('border-gray-200');
+                });
+                
+                document.querySelectorAll('.shadow-gray-800').forEach(el => {
+                    el.classList.remove('shadow-gray-800');
+                    el.classList.add('shadow-card');
+                });
+                
+                lightThemeBtnEl.classList.remove('bg-gray-700', 'text-white');
+                lightThemeBtnEl.classList.add('bg-light');
+                
+                darkThemeBtnEl.classList.remove('bg-primary', 'text-white');
+                darkThemeBtnEl.classList.add('bg-dark', 'text-white');
+            }
+        }
+        
+        // 开始录音
+        async function startRecording() {
+            console.log('开始录音...');
+            
+            // 检查浏览器支持
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                console.error('浏览器不支持录音功能');
+                showToast('您的浏览器不支持录音功能');
+                return;
+            }
+            
+            try {
+                // 请求麦克风权限
+                console.log('请求麦克风权限...');
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                console.log('麦克风权限获取成功');
+                
+                // 创建MediaRecorder实例
+                try {
+                    appState.mediaRecorder = new MediaRecorder(stream);
+                    console.log('MediaRecorder创建成功');
+                } catch (err) {
+                    console.error('创建MediaRecorder失败:', err);
+                    showToast('创建录音实例失败');
+                    // 停止所有音轨
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+                
+                appState.audioChunks = [];
+                
+                // 监听数据可用事件
+                appState.mediaRecorder.addEventListener('dataavailable', event => {
+                    console.log('录音数据可用');
+                    appState.audioChunks.push(event.data);
+                });
+                
+                // 监听停止事件
+                appState.mediaRecorder.addEventListener('stop', () => {
+                    console.log('录音停止');
+                    try {
+                        const audioBlob = new Blob(appState.audioChunks, { type: 'audio/wav' });
+                        appState.recordedAudio = URL.createObjectURL(audioBlob);
+                        console.log('录音数据处理完成');
+                        
+                        // 显示录音结果
+                        previewAudioEl.src = appState.recordedAudio;
+                        recordedAudioEl.classList.remove('hidden');
+                        saveRecordedVoiceBtnEl.disabled = false;
+                    } catch (err) {
+                        console.error('处理录音数据失败:', err);
+                        showToast('处理录音数据失败');
+                    } finally {
+                        // 重置录音状态
+                        appState.isRecording = false;
+                        startRecordBtnEl.classList.remove('hidden');
+                        stopRecordBtnEl.classList.add('hidden');
+                        recordingStatusEl.classList.add('hidden');
+                        
+                        // 停止所有音轨
+                        if (stream) {
+                            stream.getTracks().forEach(track => track.stop());
+                        }
+                    }
+                });
+                
+                // 监听错误事件
+                appState.mediaRecorder.addEventListener('error', (event) => {
+                    console.error('录音过程中发生错误:', event.error);
+                    showToast('录音过程中发生错误');
+                    
+                    // 重置录音状态
+                    appState.isRecording = false;
+                    startRecordBtnEl.classList.remove('hidden');
+                    stopRecordBtnEl.classList.add('hidden');
+                    recordingStatusEl.classList.add('hidden');
+                    
+                    // 停止所有音轨
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                });
+                
+                // 开始录音
+                try {
+                    appState.mediaRecorder.start();
+                    appState.isRecording = true;
+                    console.log('录音开始成功');
+                    
+                    // 更新UI
+                    startRecordBtnEl.classList.add('hidden');
+                    stopRecordBtnEl.classList.remove('hidden');
+                    recordingStatusEl.classList.remove('hidden');
+                    
+                    showToast('开始录音');
+                } catch (err) {
+                    console.error('开始录音失败:', err);
+                    showToast('开始录音失败');
+                    
+                    // 停止所有音轨
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            } catch (error) {
+                console.error('获取麦克风权限失败:', error);
+                if (error.name === 'NotAllowedError') {
+                    showToast('录音权限被拒绝，请在浏览器设置中允许访问麦克风');
+                } else if (error.name === 'NotFoundError') {
+                    showToast('未找到麦克风设备');
+                } else {
+                    showToast('无法访问麦克风: ' + error.message);
+                }
+            }
+        }
+        
+        // 停止录音
+        function stopRecording() {
+            if (appState.mediaRecorder && appState.isRecording) {
+                appState.mediaRecorder.stop();
+                
+                // 停止所有音轨
+                appState.mediaRecorder.stream.getTracks().forEach(track => {
+                    track.stop();
+                });
+            }
+        }
+        
+        // 保存录制的音色
+        function saveRecordedVoice() {
+            const voiceName = voiceNameInputEl.value.trim();
+            
+            if (!voiceName) {
+                showToast('请输入音色名称');
+                return;
+            }
+            
+            if (!appState.recordedAudio) {
+                showToast('请先录制音色');
+                return;
+            }
+            
+            // 保存到设置中
+            appState.settings.customVoices[voiceName] = appState.recordedAudio;
+            
+            // 保存设置
+            localStorage.setItem('wechatReaderSettings', JSON.stringify(appState.settings));
+            
+            // 更新语音选择列表
+            updateVoiceSelectWithCustomVoices();
+            
+            // 关闭弹窗
+            recordVoiceModalEl.classList.add('hidden');
+            
+            // 重置录音状态
+            resetRecordingState();
+            
+            showToast('音色保存成功');
+        }
+        
+        // 重置录音状态
+        function resetRecordingState() {
+            appState.recordedAudio = null;
+            appState.audioChunks = [];
+            voiceNameInputEl.value = '';
+            recordedAudioEl.classList.add('hidden');
+            saveRecordedVoiceBtnEl.disabled = true;
+        }
+        
+        // 更新语音选择列表，添加自定义音色
+        function updateVoiceSelectWithCustomVoices() {
+            // 保存当前选中的值
+            const currentVoice = voiceSelectEl.value;
+            
+            // 清空选择框
+            voiceSelectEl.innerHTML = '';
+            contactVoiceSelectEl.innerHTML = '';
+            
+            // 添加默认选项
+            const defaultOption = document.createElement('option');
+            defaultOption.value = '';
+            defaultOption.textContent = '使用系统默认语音';
+            voiceSelectEl.appendChild(defaultOption.cloneNode(true));
+            contactVoiceSelectEl.appendChild(defaultOption);
+            
+            // 添加自定义音色
+            for (const [voiceName, voiceUrl] of Object.entries(appState.settings.customVoices)) {
+                const option = document.createElement('option');
+                option.value = `custom:${voiceName}`;
+                option.textContent = `自定义音色: ${voiceName}`;
+                voiceSelectEl.appendChild(option.cloneNode(true));
+                contactVoiceSelectEl.appendChild(option);
+            }
+            
+            // 添加系统语音
+            const voices = appState.speechSynthesis.getVoices();
+            voices.forEach(voice => {
+                // 只添加中文语音
+                if (voice.lang.includes('zh')) {
+                    const option = document.createElement('option');
+                    option.value = voice.name;
+                    option.textContent = `${voice.name} (${voice.lang})`;
+                    voiceSelectEl.appendChild(option.cloneNode(true));
+                    contactVoiceSelectEl.appendChild(option);
+                }
+            });
+            
+            // 恢复之前选中的值
+            if (currentVoice) {
+                voiceSelectEl.value = currentVoice;
+            } else if (appState.settings.voice) {
+                voiceSelectEl.value = appState.settings.voice;
+            }
+        }
+        
+        // 应用方言转换（模拟）
+        function applyDialect(text, dialect) {
+            if (dialect === 'default') {
+                return text;
+            }
+            
+            // 这里只是简单模拟方言转换，实际应用中需要更复杂的算法或API
+            const dialectMap = {
+                cantonese: {
+                    '你好': '雷猴',
+                    '谢谢': '唔该',
+                    '再见': '拜拜',
+                    '吃饭': '食饭',
+                    '工作': '做嘢',
+                    '今天': '今日',
+                    '明天': '听日',
+                    '天气': '天气',
+                    '好': '好',
+                    '不': '唔'
+                },
+                sichuan: {
+                    '你好': '你好',
+                    '谢谢': '多谢',
+                    '再见': '拜拜',
+                    '吃饭': '吃饭',
+                    '工作': '上班',
+                    '今天': '今天',
+                    '明天': '明天',
+                    '天气': '天气',
+                    '好': '巴适',
+                    '不': '莫得'
+                },
+                shanghainese: {
+                    '你好': '侬好',
+                    '谢谢': '谢谢',
+                    '再见': '再会',
+                    '吃饭': '吃饭',
+                    '工作': '上班',
+                    '今天': '今朝',
+                    '明天': '明朝',
+                    '天气': '天气',
+                    '好': '好',
+                    '不': '勿'
+                },
+                fujian: {
+                    '你好': '汝好',
+                    '谢谢': '多谢',
+                    '再见': '再会',
+                    '吃饭': '食饭',
+                    '工作': '做工',
+                    '今天': '今日',
+                    '明天': '明日',
+                    '天气': '天气',
+                    '好': '好',
+                    '不': '毋'
+                }
+            };
+            
+            let result = text;
+            
+            // 简单替换关键词
+            if (dialectMap[dialect]) {
+                for (const [standard, dialectWord] of Object.entries(dialectMap[dialect])) {
+                    result = result.replace(new RegExp(standard, 'g'), dialectWord);
+                }
+            }
+            
+            return result;
+        }
+        
+        // 保存联系人语音设置
+        function saveContactVoiceSetting() {
+            const contactName = contactSelectEl.value;
+            const voiceName = contactVoiceSelectEl.value;
+            
+            if (contactName && voiceName) {
+                appState.settings.contactVoices[contactName] = voiceName;
+                saveSettings();
+                showToast(`已为${contactName}设置专属语音`);
+                contactVoiceModalEl.classList.add('hidden');
+            } else {
+                showToast('请选择联系人和语音');
+            }
+        }
+        
+        // 预览联系人语音
+        function previewContactVoice() {
+            const voiceName = contactVoiceSelectEl.value;
+            
+            if (voiceName) {
+                const voice = appState.speechSynthesis.getVoices().find(v => v.name === voiceName);
+                
+                if (voice) {
+                    const utterance = new SpeechSynthesisUtterance();
+                    utterance.text = '这是语音预览，您可以听到当前选择的语音效果。';
+                    utterance.voice = voice;
+                    utterance.rate = appState.settings.rate;
+                    utterance.volume = appState.settings.volume;
+                    
+                    appState.speechSynthesis.speak(utterance);
+                }
+            } else {
+                showToast('请选择语音');
+            }
+        }
+        
+        // 刷新消息列表（模拟）
+        function refreshMessages() {
+            // 显示加载动画
+            refreshBtnEl.innerHTML = '<i class="fa fa-spinner fa-spin text-primary"></i>';
+            
+            // 模拟网络请求延迟
+            setTimeout(() => {
+                // 随机添加一条新消息
+                const newMessage = {
+                    id: Date.now(),
+                    sender: contacts[Math.floor(Math.random() * contacts.length)].name,
+                    avatar: contacts[Math.floor(Math.random() * contacts.length)].avatar,
+                    content: `这是一条新消息，时间：${new Date().toLocaleTimeString()}`,
+                    timestamp: '刚刚',
+                    type: Math.random() > 0.5 ? 'personal' : 'group',
+                    importance: Math.random() > 0.7 ? 'high' : (Math.random() > 0.3 ? 'medium' : 'low'),
+                    unread: true
+                };
+                
+                appState.messages.unshift(newMessage);
+                
+                // 重新渲染消息列表
+                renderMessageList();
+                
+                // 更新未读消息计数
+                updateUnreadCount();
+                
+                // 恢复刷新按钮
+                refreshBtnEl.innerHTML = '<i class="fa fa-refresh text-primary"></i>';
+                
+                // 显示提示
+                showToast('消息已更新');
+                
+                // 如果设置了自动朗读新消息，自动选择并朗读新消息
+                if (appState.settings.autoRead) {
+                    selectMessage(0);
+                    playMessage();
+                }
+            }, 1000);
+        }
+        
+        // 设置事件监听器
+        function setupEventListeners() {
+            // 播放/暂停按钮
+            playPauseBtnEl.addEventListener('click', playMessage);
+            
+            // 上一条按钮
+            prevBtnEl.addEventListener('click', playPreviousMessage);
+            
+            // 下一条按钮
+            nextBtnEl.addEventListener('click', playNextMessage);
+            
+            // 语速滑块
+            rateSliderEl.addEventListener('input', () => {
+                const rate = parseFloat(rateSliderEl.value);
+                appState.settings.rate = rate;
+                rateValueEl.textContent = `${rate.toFixed(1)}x`;
+                
+                // 如果正在播放，更新播放速度
+                if (appState.isPlaying && appState.currentUtterance) {
+                    appState.currentUtterance.rate = rate;
+                    stopMessage();
+                    playMessage();
+                }
+            });
+            
+            // 音量滑块
+            volumeSliderEl.addEventListener('input', () => {
+                const volume = parseFloat(volumeSliderEl.value);
+                appState.settings.volume = volume;
+                volumeValueEl.textContent = `${Math.round(volume * 100)}%`;
+                
+                // 如果正在播放，更新音量
+                if (appState.isPlaying && appState.currentUtterance) {
+                    appState.currentUtterance.volume = volume;
+                }
+            });
+            
+            // 设置按钮
+            settingsBtnEl.addEventListener('click', () => {
+                settingsModalEl.classList.remove('hidden');
+            });
+            
+            // 关闭设置弹窗按钮
+            closeSettingsBtnEl.addEventListener('click', () => {
+                settingsModalEl.classList.add('hidden');
+            });
+            
+            // 保存设置按钮
+            saveSettingsBtnEl.addEventListener('click', saveSettings);
+            
+            // 为联系人设置专属语音按钮
+            customVoiceBtnEl.addEventListener('click', () => {
+                settingsModalEl.classList.add('hidden');
+                contactVoiceModalEl.classList.remove('hidden');
+            });
+            
+            // 关闭联系人语音设置弹窗按钮
+            closeContactVoiceBtnEl.addEventListener('click', () => {
+                contactVoiceModalEl.classList.add('hidden');
+            });
+            
+            // 预览语音按钮
+            previewVoiceBtnEl.addEventListener('click', previewContactVoice);
+            
+            // 保存联系人语音设置按钮
+            saveContactVoiceBtnEl.addEventListener('click', saveContactVoiceSetting);
+            
+            // 刷新按钮
+            refreshBtnEl.addEventListener('click', refreshMessages);
+            
+            // 浅色主题按钮
+            lightThemeBtnEl.addEventListener('click', () => {
+                applyTheme('light');
+                saveSettings();
+            });
+            
+            // 深色主题按钮
+            darkThemeBtnEl.addEventListener('click', () => {
+                applyTheme('dark');
+                saveSettings();
+            });
+            
+            // 录音按钮
+            recordVoiceBtnEl.addEventListener('click', () => {
+                settingsModalEl.classList.add('hidden');
+                recordVoiceModalEl.classList.remove('hidden');
+            });
+            
+            // 关闭录音弹窗按钮
+            closeRecordVoiceBtnEl.addEventListener('click', () => {
+                if (appState.isRecording) {
+                    stopRecording();
+                }
+                recordVoiceModalEl.classList.add('hidden');
+                resetRecordingState();
+            });
+            
+            // 开始录音按钮
+            startRecordBtnEl.addEventListener('click', startRecording);
+            
+            // 停止录音按钮
+            stopRecordBtnEl.addEventListener('click', stopRecording);
+            
+            // 保存录制音色按钮
+            saveRecordedVoiceBtnEl.addEventListener('click', saveRecordedVoice);
+            
+            // 方言选择变更
+            dialectSelectEl.addEventListener('change', () => {
+                // 可以在这里添加即时预览功能
+                const selectedDialect = dialectSelectEl.value;
+                if (selectedDialect !== 'default') {
+                    showToast(`已切换到${dialectSelectEl.options[dialectSelectEl.selectedIndex].text}`);
+                }
+            });
+            
+            // 监听语音列表变化（保留原有逻辑）
+            const originalOnVoicesChanged = appState.speechSynthesis.onvoiceschanged;
+            appState.speechSynthesis.onvoiceschanged = () => {
+                console.log('检测到语音列表变化');
+                initVoiceList();
+                if (originalOnVoicesChanged) {
+                    originalOnVoicesChanged();
+                }
+            };
+            
+            // 点击弹窗外部关闭弹窗
+            window.addEventListener('click', (e) => {
+                if (e.target === settingsModalEl) {
+                    settingsModalEl.classList.add('hidden');
+                }
+                if (e.target === contactVoiceModalEl) {
+                    contactVoiceModalEl.classList.add('hidden');
+                }
+            });
+        }
+        
+        // 启动应用
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
